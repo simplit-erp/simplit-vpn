@@ -9,5 +9,10 @@
     <RootNamespace>SimplitVPN</RootNamespace>
     <Version>1.0.6</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <VpnClient Condition="'$(VpnClient)' == ''">oilmetal</VpnClient>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../clients/$(VpnClient).json" LogicalName="SimplitVPN.Client.json" />
+  </ItemGroup>
 </Project>

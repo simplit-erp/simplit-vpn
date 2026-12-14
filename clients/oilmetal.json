@@ -1,0 +1,9 @@
+{
+  "id": "oilmetal",
+  "enabled": true,
+  "displayName": "OILMETAL S.A.",
+  "profileName": "Oilmetal VPN",
+  "serverAddress": "vpn.oilmetal.com.ar",
+  "internalNetworks": ["172.16.0.0/24"],
+  "dnsSuffix": "oilmetal.com.ar"
+}

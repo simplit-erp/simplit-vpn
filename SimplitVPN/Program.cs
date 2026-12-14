@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Text;
+using System.Text.Json;
 using System.Windows.Forms;
 
 namespace SimplitVPN;
@@ -11,16 +12,21 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new AssistantForm());
+        try
+        {
+            Application.Run(new AssistantForm(ClientConfiguration.Load()));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Configuración de SimplitVPN", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 }
 
 internal sealed class AssistantForm : Form
 {
-    private const string ServerAddress = "vpn.oilmetal.com.ar";
-    private const string ProfileName = "Oilmetal VPN";
-    private const string InternalNetwork = "172.16.0.0/24";
-    private const string DnsSuffix = "oilmetal.com.ar";
+    private readonly ClientConfiguration configuration;
+    private string InternalNetworks => string.Join(", ", configuration.InternalNetworks);
 
     private static readonly Color Navy = Color.FromArgb(20, 43, 73);
     private static readonly Color Blue = Color.FromArgb(32, 112, 196);
@@ -32,10 +38,11 @@ internal sealed class AssistantForm : Form
     private readonly Label statusDetails;
     private string? configuredProfileName;
 
-    public AssistantForm()
+    public AssistantForm(ClientConfiguration configuration)
     {
+        this.configuration = configuration;
         var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-        Text = $"SimplitVPN v{version}";
+        Text = $"SimplitVPN · {configuration.DisplayName} · v{version}";
         ClientSize = new Size(620, 500);
         MinimumSize = new Size(620, 500);
         MaximumSize = new Size(620, 500);
@@ -56,7 +63,7 @@ internal sealed class AssistantForm : Form
 
         var brand = new Label
         {
-            Text = "OILMETAL S.A.",
+            Text = configuration.DisplayName,
             ForeColor = Color.FromArgb(184, 210, 238),
             Font = new Font("Segoe UI Semibold", 9F),
             AutoSize = true,
@@ -125,7 +132,7 @@ internal sealed class AssistantForm : Form
 
         var info = new Label
         {
-            Text = $"Servidor  {ServerAddress}     ·     Protocolo  IKEv2\r\nInternet sigue usando tu conexión local; la VPN conecta con la red interna.",
+            Text = $"Servidor  {configuration.ServerAddress}     ·     Protocolo  IKEv2\r\nInternet sigue usando tu conexión local; la VPN conecta con la red interna.",
             Font = new Font("Segoe UI", 9.5F),
             ForeColor = Color.FromArgb(91, 105, 122),
             Location = new Point(17, 39),
@@ -195,11 +202,12 @@ internal sealed class AssistantForm : Form
 
         var footer = new Label
         {
-            Text = $"Red interna: {InternalNetwork}     ·     No se guardan contraseñas",
+            Text = $"Redes: {InternalNetworks}     ·     No se guardan contraseñas",
             Font = new Font("Segoe UI", 8.5F),
             ForeColor = Color.FromArgb(112, 124, 138),
             Location = new Point(30, 348),
-            AutoSize = true
+            Size = new Size(550, 30),
+            AutoEllipsis = true
         };
         content.Controls.Add(footer);
     }
@@ -219,10 +227,10 @@ internal sealed class AssistantForm : Form
                 throw new InvalidOperationException(ExtractError(result));
             }
 
-            configuredProfileName = ExtractProfileName(result.StandardOutput) ?? ProfileName;
+            configuredProfileName = configuration.ProfileName;
             connectButton.Enabled = true;
             statusTitle.Text = "VPN configurada";
-            statusDetails.Text = $"El tráfico de Internet queda fuera del túnel. Windows usará la VPN para {InternalNetwork}.";
+            statusDetails.Text = $"El tráfico de Internet queda fuera del túnel. Windows usará la VPN para {InternalNetworks}.";
         }
         catch (Exception ex)
         {
@@ -265,19 +273,25 @@ internal sealed class AssistantForm : Form
         }
     }
 
-    private static string BuildProfileScript() => $$"""
+    private string BuildProfileScript()
+    {
+        // Transport configuration as data, including quotes and non-ASCII names.
+        var encodedConfiguration = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(configuration)));
+        return $$"""
         $ErrorActionPreference = 'Stop'
         $ProgressPreference = 'SilentlyContinue'
-        $server = '{{ServerAddress}}'
-        $profileName = '{{ProfileName}}'
-        $dnsSuffix = '{{DnsSuffix}}'
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $config = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{encodedConfiguration}}')) | ConvertFrom-Json
+        $server = $config.ServerAddress
+        $profileName = $config.ProfileName
+        $dnsSuffix = $config.DnsSuffix
         $stage = 'inicialización'
         try {
             $stage = 'carga del módulo VPN'
             Import-Module VpnClient -ErrorAction Stop
             $stage = 'búsqueda del perfil'
             $match = @(Get-VpnConnection | Where-Object {
-                $_.Name -eq $profileName -or $_.ServerAddress -eq $server
+                $_.Name -eq $profileName
             } | Select-Object -First 1)
             $stage = 'configuración EAP'
             $eap = New-EapConfiguration
@@ -297,24 +311,19 @@ internal sealed class AssistantForm : Form
             }
             $stage = 'búsqueda de la ruta VPN'
             $connection = Get-VpnConnection -Name $profileName -ErrorAction Stop
-            $route = @($connection.Routes | Where-Object { $_.DestinationPrefix -eq '{{InternalNetwork}}' })
-            if ($route.Count -eq 0) {
-                $stage = 'creación de la ruta VPN'
-                Add-VpnConnectionRoute -ConnectionName $profileName -DestinationPrefix '{{InternalNetwork}}' | Out-Null
+            foreach ($network in ($config.InternalNetworks | Select-Object -Unique)) {
+                $route = @($connection.Routes | Where-Object { $_.DestinationPrefix -eq $network })
+                if ($route.Count -eq 0) {
+                    $stage = 'creación de la ruta VPN ' + $network
+                    Add-VpnConnectionRoute -ConnectionName $profileName -DestinationPrefix $network | Out-Null
+                }
             }
-            Write-Output ('OILMETAL_PROFILE=' + $profileName)
+            Write-Output 'VPN configurada.'
         } catch {
             [Console]::Error.WriteLine(('Error en ' + $stage + ': ' + $_.Exception.Message))
             exit 1
         }
         """;
-
-    private static string? ExtractProfileName(string output)
-    {
-        const string marker = "OILMETAL_PROFILE=";
-        var line = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .LastOrDefault(value => value.StartsWith(marker, StringComparison.Ordinal));
-        return line is null ? null : line[marker.Length..].Trim();
     }
 
     private static string ExtractError(PowerShellResult result)
@@ -331,7 +340,9 @@ internal sealed class AssistantForm : Form
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
         };
         startInfo.ArgumentList.Add("-NoLogo");
         startInfo.ArgumentList.Add("-NoProfile");

@@ -1,16 +1,23 @@
 name: Build Windows VPN assistant
 
 on:
+  pull_request:
+  workflow_dispatch:
   push:
+    branches:
+      - main
+      - master
     tags:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -19,11 +26,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Publish single-file executable
-        shell: pwsh
-        run: dotnet publish SimplitVPN/SimplitVPN.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
-
-      - name: Package versioned downloads
+      - name: Check release version
+        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $releaseTag = $env:GITHUB_REF_NAME
@@ -31,14 +35,27 @@ jobs:
           if ($releaseTag -ne "v$projectVersion") {
             throw "El tag $releaseTag no coincide con la versión $projectVersion del proyecto."
           }
-          $exePath = "dist/SimplitVPN-$releaseTag.exe"
-          Move-Item -LiteralPath dist/SimplitVPN.exe -Destination $exePath
-          Compress-Archive -LiteralPath $exePath -DestinationPath "dist/SimplitVPN-$releaseTag.zip"
+
+      - name: Validate and publish enabled clients
+        shell: pwsh
+        run: ./scripts/publish.ps1
+
+      - name: Save downloads for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimplitVPN-clients
+          path: |
+            dist/*.exe
+            dist/*.zip
+          if-no-files-found: error
 
       - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
           $releaseTag = $env:GITHUB_REF_NAME
-          gh release create $releaseTag "dist/SimplitVPN-$releaseTag.exe" "dist/SimplitVPN-$releaseTag.zip" --generate-notes
+          $downloads = @(Get-ChildItem dist/*.exe, dist/*.zip | ForEach-Object { $_.FullName })
+          gh release create $releaseTag @downloads --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw 'Falló la publicación del Release.' }
