@@ -1,7 +1,7 @@
 # Experiencia Fútbol: Active Directory y VPN
 
 Documento de implementación y seguimiento. Inicio: 2026-12-15.
-Estado al 2026-12-16: conexión IKEv2/pool y AD/NPS preparados. Retorno Windows confirmado: 10.77.200.0/24 por Ethernet 3 vía 192.168.200.6. Hook updown cargado e ip_forward=1 confirmado; archivos de persistencia creados. Equipo piloto Windows 11 en domicilio; instalación mediante asistente SimplitVPN, como Oilmetal. También se preparan clientes iPhone y Android. Perfil Android generado con CA pública verificada. Autenticación real y tráfico por túnel todavía pendientes.
+Estado al 2026-12-16: conexión IKEv2/pool y AD/NPS preparados. Retorno Windows confirmado: 10.77.200.0/24 por Ethernet 3 vía 192.168.200.6. Hook updown cargado e ip_forward=1 confirmado; archivos de persistencia creados. Instalador Windows v1.0.7 compilado y publicado correctamente mediante GitHub Actions; equipo piloto Windows 11 en domicilio. Móviles pospuestos por el usuario. Autenticación real y tráfico por túnel todavía pendientes.
 
 ## Datos vigentes desde 2026-12-16
 
@@ -1262,3 +1262,5 @@ Prueba pendiente en el Windows 11 del domicilio:
 6. Conectado el cliente, verificar las SA en Linux y probar un servicio permitido en `192.168.200.5`; luego confirmar reconexión y persistencia.
 
 La compilación local preliminar para Windows x64 y los controles de configuración/certificados pasaron. Se prioriza la compilación de GitHub Actions en Windows como origen del paquete de descarga. El certificado del servidor vence el 2027-12-16; su renovación sigue pendiente de planificación. El ejecutable conserva el esquema de firma de las versiones anteriores (sin firma de editor).
+
+Resultado confirmado: [GitHub Actions, ejecución de v1.0.7](https://github.com/simplit-erp/simplit-vpn/actions/runs/49821791850), estado **success**. La compilación se realizó en Windows mediante la tarea existente. [Versión publicada](https://github.com/simplit-erp/simplit-vpn/releases/tag/v1.0.7), con EXE, ZIP y SHA-256 por empresa. [Descarga directa del instalador de Experiencia Fútbol](https://github.com/simplit-erp/simplit-vpn/releases/download/v1.0.7/SimplitVPN-experiencia-futbol-v1.0.7.exe). Tamaño del EXE publicado: 116.140.180 bytes. Código compilado: `5879cb5105074327dc02611dc9099546a87b69a0`. La validación del catálogo/certificados y la sintaxis PowerShell pasaron en GitHub. Falta ejecutar el asistente y autenticar desde el equipo del usuario.

@@ -4,6 +4,8 @@ Asistente gráfico para configurar VPN IKEv2 con el cliente integrado de Windows
 
 Guía de infraestructura y bitácora: [Experiencia Fútbol: Active Directory y VPN](docs/experiencia-futbol-vpn.md).
 
+Instalador piloto de Experiencia Fútbol: [descargar v1.0.7 para Windows x64](https://github.com/simplit-erp/simplit-vpn/releases/download/v1.0.7/SimplitVPN-experiencia-futbol-v1.0.7.exe). Generado mediante GitHub Actions en Windows; pendiente validar la conexión real desde el equipo cliente.
+
 ## Empresas
 
 | Empresa | Configuración | Estado |
