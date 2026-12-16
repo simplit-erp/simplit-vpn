@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Text;
-using System.Text.Json;
 using System.Windows.Forms;
 
 namespace SimplitVPN;
@@ -14,7 +13,8 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         try
         {
-            Application.Run(new AssistantForm(ClientConfiguration.Load()));
+            var configuration = ClientConfiguration.Load();
+            Application.Run(new AssistantForm(configuration, TrustedRootCertificate.Load(configuration)));
         }
         catch (Exception ex)
         {
@@ -26,6 +26,7 @@ internal static class Program
 internal sealed class AssistantForm : Form
 {
     private readonly ClientConfiguration configuration;
+    private readonly byte[]? trustedRootCertificate;
     private string InternalNetworks => string.Join(", ", configuration.InternalNetworks);
 
     private static readonly Color Navy = Color.FromArgb(20, 43, 73);
@@ -38,9 +39,10 @@ internal sealed class AssistantForm : Form
     private readonly Label statusDetails;
     private string? configuredProfileName;
 
-    public AssistantForm(ClientConfiguration configuration)
+    public AssistantForm(ClientConfiguration configuration, byte[]? trustedRootCertificate)
     {
         this.configuration = configuration;
+        this.trustedRootCertificate = trustedRootCertificate;
         var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         Text = $"SimplitVPN · {configuration.DisplayName} · v{version}";
         ClientSize = new Size(620, 500);
@@ -103,7 +105,9 @@ internal sealed class AssistantForm : Form
 
         var intro = new Label
         {
-            Text = "Este asistente configura la VPN de Windows",
+            Text = trustedRootCertificate is null
+                ? "Este asistente configura la VPN de Windows"
+                : "Este asistente configura la VPN de Windows y su certificado de confianza",
             ForeColor = TextColor,
             Font = new Font("Segoe UI", 10.5F),
             Location = new Point(30, 20),
@@ -273,58 +277,7 @@ internal sealed class AssistantForm : Form
         }
     }
 
-    private string BuildProfileScript()
-    {
-        // Transport configuration as data, including quotes and non-ASCII names.
-        var encodedConfiguration = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(configuration)));
-        return $$"""
-        $ErrorActionPreference = 'Stop'
-        $ProgressPreference = 'SilentlyContinue'
-        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-        $config = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{encodedConfiguration}}')) | ConvertFrom-Json
-        $server = $config.ServerAddress
-        $profileName = $config.ProfileName
-        $dnsSuffix = $config.DnsSuffix
-        $stage = 'inicialización'
-        try {
-            $stage = 'carga del módulo VPN'
-            Import-Module VpnClient -ErrorAction Stop
-            $stage = 'búsqueda del perfil'
-            $match = @(Get-VpnConnection | Where-Object {
-                $_.Name -eq $profileName
-            } | Select-Object -First 1)
-            $stage = 'configuración EAP'
-            $eap = New-EapConfiguration
-            if ($match.Count -gt 0) {
-                $profileName = $match[0].Name
-                $stage = 'actualización del perfil VPN'
-                Set-VpnConnection -Name $profileName -ServerAddress $server -TunnelType Ikev2 `
-                    -AuthenticationMethod Eap -EapConfigXmlStream $eap.EapConfigXmlStream `
-                    -SplitTunneling:$true -DnsSuffix $dnsSuffix `
-                    -RememberCredential:$false | Out-Null
-            } else {
-                # Add-VpnConnection takes switches here; Set-VpnConnection takes Boolean values.
-                $stage = 'creación del perfil VPN'
-                Add-VpnConnection -Name $profileName -ServerAddress $server -TunnelType Ikev2 `
-                    -AuthenticationMethod Eap -EapConfigXmlStream $eap.EapConfigXmlStream `
-                    -SplitTunneling -DnsSuffix $dnsSuffix | Out-Null
-            }
-            $stage = 'búsqueda de la ruta VPN'
-            $connection = Get-VpnConnection -Name $profileName -ErrorAction Stop
-            foreach ($network in ($config.InternalNetworks | Select-Object -Unique)) {
-                $route = @($connection.Routes | Where-Object { $_.DestinationPrefix -eq $network })
-                if ($route.Count -eq 0) {
-                    $stage = 'creación de la ruta VPN ' + $network
-                    Add-VpnConnectionRoute -ConnectionName $profileName -DestinationPrefix $network | Out-Null
-                }
-            }
-            Write-Output 'VPN configurada.'
-        } catch {
-            [Console]::Error.WriteLine(('Error en ' + $stage + ': ' + $_.Exception.Message))
-            exit 1
-        }
-        """;
-    }
+    private string BuildProfileScript() => VpnProfileScript.Build(configuration, trustedRootCertificate);
 
     private static string ExtractError(PowerShellResult result)
     {

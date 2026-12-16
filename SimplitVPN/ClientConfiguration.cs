@@ -13,6 +13,10 @@ internal sealed record ClientConfiguration
     public string ServerAddress { get; init; } = "";
     public string[] InternalNetworks { get; init; } = [];
     public string DnsSuffix { get; init; } = "";
+    public string IpsecPolicy { get; init; } = "";
+    public string RootCertificateSha256 { get; init; } = "";
+
+    internal const string Aes256Sha256Dh14 = "aes256-sha256-dh14";
 
     public static ClientConfiguration Load()
     {
@@ -40,6 +44,11 @@ internal sealed record ClientConfiguration
             throw new InvalidOperationException("El sufijo DNS no es válido.");
         if (InternalNetworks is null || InternalNetworks.Length == 0 || InternalNetworks.Any(network => !IsNetwork(network)))
             throw new InvalidOperationException("Indica al menos una red interna válida en formato CIDR.");
+        if (IpsecPolicy is null || (IpsecPolicy.Length > 0 && IpsecPolicy != Aes256Sha256Dh14))
+            throw new InvalidOperationException("La política IPsec de esta empresa no es compatible.");
+        if (RootCertificateSha256 is null || (RootCertificateSha256.Length > 0
+            && !Regex.IsMatch(RootCertificateSha256, "\\A[0-9a-fA-F]{64}\\z")))
+            throw new InvalidOperationException("La huella SHA-256 del certificado raíz no es válida.");
     }
 
     private static bool IsNetwork(string? network)

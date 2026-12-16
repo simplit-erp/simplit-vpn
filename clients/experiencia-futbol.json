@@ -1,9 +1,11 @@
 {
   "id": "experiencia-futbol",
-  "enabled": false,
+  "enabled": true,
   "displayName": "Experiencia Fútbol",
   "profileName": "Experiencia Fútbol VPN",
-  "serverAddress": "201.32.136.88",
+  "serverAddress": "66.97.32.127",
   "internalNetworks": ["192.168.200.0/24"],
-  "dnsSuffix": "experienciafutbol.com"
+  "dnsSuffix": "ad.experienciafutbol.com",
+  "ipsecPolicy": "aes256-sha256-dh14",
+  "rootCertificateSha256": "1A16ED499ECFEB2AE20F4691D0B075AE99DD9F31AD6D89A8D12EE32391EBA814"
 }

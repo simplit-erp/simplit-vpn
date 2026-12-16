@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../SimplitVPN/ClientConfiguration.cs" Link="ClientConfiguration.cs" />
+    <Compile Include="../SimplitVPN/TrustedRootCertificate.cs" Link="TrustedRootCertificate.cs" />
+    <Compile Include="../SimplitVPN/VpnProfileScript.cs" Link="VpnProfileScript.cs" />
     <EmbeddedResource Include="../clients/oilmetal.json" LogicalName="SimplitVPN.Client.json" />
   </ItemGroup>
 </Project>
